@@ -1,0 +1,15 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17   # official Postgres 17 image with the pgvector extension installed
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag        # local dev only; real deployments use secrets
+      POSTGRES_DB: rag
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # data survives "docker compose down"
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql   # runs once, on first start
+
+volumes:
+  pgdata:
