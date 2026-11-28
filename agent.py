@@ -29,6 +29,7 @@ import sys
 from typing import Literal, TypedDict
 
 import psycopg
+import requests
 from langgraph.graph import END, StateGraph
 
 from ask import NOT_FOUND, build_prompt
@@ -77,7 +78,8 @@ def route(state: AgentState) -> dict:
     try:
         decision = generate_json(prompt, schema)
         tool, query = decision["tool"], decision["query"].strip()
-    except (ValueError, KeyError):           # broken JSON: fall back to plain question answering
+    except (ValueError, KeyError, requests.RequestException):
+        # Broken JSON, Ollama down or timed out: fall back to plain question answering.
         tool, query = "search_documents", ""
     if tool not in TOOLS:
         tool = "search_documents"
@@ -115,8 +117,9 @@ def grade(state: AgentState) -> dict:
     }
     try:
         result = generate_json(prompt, schema)
-    except (ValueError, KeyError):
-        result = {"relevant": list(range(len(state["chunks"]))), "better_query": ""}   # fail open: keep all
+    except (ValueError, KeyError, requests.RequestException):
+        # Broken JSON, Ollama down or timed out: fail open, keep all chunks (behave like plain RAG).
+        result = {"relevant": list(range(len(state["chunks"]))), "better_query": ""}
     count = len(state["chunks"])
     indices = sorted({i for i in result.get("relevant", []) if isinstance(i, int) and 0 <= i < count})
     relevant = [state["chunks"][i] for i in indices]

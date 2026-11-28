@@ -1,3 +1,4 @@
+import requests
 from fastapi.testclient import TestClient
 
 import app as app_module
@@ -24,3 +25,12 @@ def test_requirements_endpoint_404_when_section_missing(monkeypatch, fake_connec
     monkeypatch.setattr(app_module.psycopg, "connect", fake_connect)
     monkeypatch.setattr(app_module, "section_chunks", lambda conn, section, doc: [])
     assert client.post("/requirements", json={"section": "Article 999"}).status_code == 404
+
+
+def test_ollama_down_returns_503(monkeypatch):
+    def broken_agent(question):
+        raise requests.ConnectionError("Ollama is not running")
+    monkeypatch.setattr(app_module, "run_agent", broken_agent)
+    response = client.post("/agent", json={"question": "valid question"})
+    assert response.status_code == 503
+    assert "unavailable" in response.json()["detail"]

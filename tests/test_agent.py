@@ -1,3 +1,5 @@
+import requests
+
 import agent
 from conftest import make_chunk
 
@@ -49,3 +51,17 @@ def test_agent_retries_then_answers(monkeypatch, fake_connect):
     assert result["answer"] == "The answer [1]."
     assert len(queries) == 2
     assert len(result["sources"]) == 1
+
+
+def test_route_and_grade_survive_ollama_errors(monkeypatch):
+    def down(prompt, schema, max_tokens=1024):
+        raise requests.ConnectionError("Ollama is not running")
+    monkeypatch.setattr(agent, "generate_json", down)
+
+    routed = agent.route({"question": "my question"})
+    assert routed["tool"] == "search_documents"       # safe default
+    assert routed["query"] == "my question"           # falls back to the original question
+
+    chunks = [make_chunk(1), make_chunk(2)]
+    graded = agent.grade({"question": "q", "query": "q", "chunks": chunks, "trace": []})
+    assert graded["relevant"] == chunks               # fail open: keep all chunks

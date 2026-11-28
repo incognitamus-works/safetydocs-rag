@@ -7,7 +7,9 @@ Docs:  http://localhost:8000/docs   (Swagger UI, generated automatically from th
 from typing import Literal
 
 import psycopg
-from fastapi import FastAPI, HTTPException
+import requests
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from agent import run_agent
@@ -17,6 +19,16 @@ from ingest import DATABASE_URL
 from search import search
 
 app = FastAPI(title="SafetyDocs RAG")
+
+
+@app.exception_handler(requests.RequestException)
+def ollama_unavailable(request: Request, exc: requests.RequestException) -> JSONResponse:
+    """Ollama down or timed out -> clean 503 instead of a raw 500 with a stack trace.
+
+    503 Service Unavailable tells the client "a dependency is down, try again later",
+    which is different from 500 (a bug in our code). One handler covers every endpoint.
+    """
+    return JSONResponse(status_code=503, content={"detail": "The language model service (Ollama) is unavailable. Try again later."})
 
 
 # ---------- request / response models ----------
