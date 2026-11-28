@@ -3,3 +3,5 @@ __pycache__/
 .env
 data/
 CLAUDE.md
+.pytest_cache/
+INTERVIEW_GUIDE.md

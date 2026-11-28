@@ -1,3 +1,9 @@
+# Start everything:     docker compose up -d --build
+# Load the documents:   docker compose run --rm api python ingest.py
+# API docs:             http://localhost:8000/docs
+#
+# Ollama runs on the host (it uses the GPU directly, which is simpler than GPU passthrough
+# into Docker on Windows/macOS). Containers reach it via host.docker.internal.
 services:
   db:
     image: pgvector/pgvector:pg17   # official Postgres 17 image with the pgvector extension installed
@@ -10,6 +16,27 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data   # data survives "docker compose down"
       - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql   # runs once, on first start
+    healthcheck:                    # "is Postgres ready to accept connections?"
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      # Inside the Docker network the database is reachable by its service name "db", not localhost.
+      DATABASE_URL: postgresql://rag:rag@db:5432/rag
+      OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # makes host.docker.internal work on Linux too
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data:ro         # PDFs for ingest.py (read-only)
+    depends_on:
+      db:
+        condition: service_healthy  # wait until the healthcheck passes, not just until the container starts
 
 volumes:
   pgdata:
