@@ -3,3 +3,8 @@ pypdf
 psycopg[binary]
 fastapi
 uvicorn[standard]
+langgraph
+
+# tests
+pytest
+httpx

@@ -1,0 +1,26 @@
+from fastapi.testclient import TestClient
+
+import app as app_module
+from conftest import make_chunk
+
+client = TestClient(app_module.app)
+
+
+def test_validation_rejects_bad_requests():
+    assert client.post("/search", json={"question": "hi"}).status_code == 422          # too short
+    assert client.post("/search", json={"question": "valid question", "k": 500}).status_code == 422
+    assert client.post("/search", json={"question": "valid question", "mode": "magic"}).status_code == 422
+
+
+def test_search_endpoint(monkeypatch, fake_connect):
+    monkeypatch.setattr(app_module.psycopg, "connect", fake_connect)
+    monkeypatch.setattr(app_module, "search", lambda conn, q, k, mode: [make_chunk(7, page=3)])
+    response = client.post("/search", json={"question": "what is validation?"})
+    assert response.status_code == 200
+    assert response.json()["sources"][0]["id"] == 7
+
+
+def test_requirements_endpoint_404_when_section_missing(monkeypatch, fake_connect):
+    monkeypatch.setattr(app_module.psycopg, "connect", fake_connect)
+    monkeypatch.setattr(app_module, "section_chunks", lambda conn, section, doc: [])
+    assert client.post("/requirements", json={"section": "Article 999"}).status_code == 404
