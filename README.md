@@ -100,7 +100,7 @@ Command line: `python ask.py "..."`, `python extract.py "Article 10"`, `python a
 ## Tests and evaluation
 
 ```bash
-pytest                 # 29 unit tests, ~1 s, no services needed
+pytest                 # 31 unit tests, ~1 s, no services needed
 python evaluate.py     # needs the database and Ollama
 ```
 
