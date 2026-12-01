@@ -3,13 +3,16 @@
 A small, fully local **Retrieval-Augmented Generation** system over public technical / functional-safety
 documents, with **requirements extraction** and a small **agentic RAG** loop in LangGraph.
 
-Documents used (public, place the PDFs in `data/`):
+![Web UI: an answer with clickable citations and its source chunks](docs/web-ui.jpg)
 
-| File | Document |
-|---|---|
-| `fda_software_validation.pdf` | FDA — General Principles of Software Validation |
-| `eu_machinery_2023_1230.pdf` | EU Machinery Regulation 2023/1230 |
-| `nasa_std_8739_8b.pdf` | NASA-STD-8739.8B Software Assurance and Software Safety |
+Documents used (public). They are not in the repository: download them and save them in `data/`
+under exactly these file names, because `ingest.py` reads them by name.
+
+| Save as `data/…` | Document | Official source |
+|---|---|---|
+| `fda_software_validation.pdf` | FDA — General Principles of Software Validation | [fda.gov (direct PDF)](https://www.fda.gov/media/73141/download) |
+| `eu_machinery_2023_1230.pdf` | EU Machinery Regulation 2023/1230 | [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2023/1230/oj) → download the English PDF |
+| `nasa_std_8739_8b.pdf` | NASA-STD-8739.8B Software Assurance and Software Safety | [NASA Technical Standards System](https://standards.nasa.gov/standard/NASA/NASA-STD-87398) → Revision B PDF |
 
 Everything runs locally: **Ollama** (`llama3.2` for generation, `nomic-embed-text` for embeddings),
 **Postgres + pgvector**, **FastAPI**. No data leaves the machine, which matches how safety companies
