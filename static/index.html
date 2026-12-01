@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<!--
+  SafetyDocs RAG: a thin client over the FastAPI endpoints.
+  Plain HTML + CSS + vanilla JavaScript: no build step, no framework.
+  FastAPI serves this file at "/", so the page and the API share one origin (no CORS needed).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafetyDocs RAG</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1d2330;
+      --muted: #5f6b7a;
+      --border: #dde2e8;
+      --accent: #1f5fbf;
+      --error-bg: #fdecec;
+      --error-text: #9b1c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    #health { color: var(--muted); font-size: 14px; }
+    main { max-width: 900px; margin: 0 auto; padding: 24px; }
+
+    /* tabs */
+    nav { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+    nav button {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 8px 16px;
+      font-size: 15px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    nav button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .hint { color: var(--muted); font-size: 14px; margin-top: 0; }
+
+    /* forms */
+    form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; }
+    input[type="text"] {
+      flex: 1 1 320px;
+      padding: 8px 10px;
+      font-size: 15px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    select, input[type="number"] {
+      padding: 8px;
+      font-size: 15px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    input[type="number"] { width: 70px; }
+    form button {
+      padding: 8px 18px;
+      font-size: 15px;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    form button:disabled { opacity: 0.6; cursor: wait; }
+
+    /* results */
+    .answer {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      white-space: pre-wrap;
+      margin-bottom: 16px;
+    }
+    .answer a { color: var(--accent); font-weight: 600; text-decoration: none; }
+    .error {
+      background: var(--error-bg);
+      color: var(--error-text);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .loading { color: var(--muted); font-style: italic; }
+    h3 { font-size: 15px; margin: 20px 0 8px; }
+    .source {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 8px;
+    }
+    .source:target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+    .source .meta { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    .source .meta b { color: var(--text); }
+    .source .text { font-size: 14px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; background: var(--card); font-size: 14px; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: left; vertical-align: top; }
+    th { background: var(--bg); }
+    .tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }
+    ol.trace { font-family: ui-monospace, Consolas, monospace; font-size: 13px; padding-left: 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SafetyDocs RAG</h1>
+    <span id="health">checking…</span>
+  </header>
+
+  <main>
+    <nav>
+      <button class="active" data-tab="ask">Ask</button>
+      <button data-tab="requirements">Requirements</button>
+      <button data-tab="agent">Agent</button>
+    </nav>
+
+    <!-- ===== Ask: POST /ask ===== -->
+    <section id="ask" class="panel active">
+      <p class="hint">Question answered from the documents, with citations. Retrieval mode and top-k are adjustable.</p>
+      <form id="ask-form">
+        <input type="text" id="ask-question" placeholder="When is software classified as safety-critical?" required minlength="3">
+        <select id="ask-mode">
+          <option value="hybrid">hybrid</option>
+          <option value="vector">vector</option>
+          <option value="keyword">keyword</option>
+        </select>
+        <label>k <input type="number" id="ask-k" value="5" min="1" max="20"></label>
+        <button type="submit">Ask</button>
+      </form>
+      <div id="ask-result"></div>
+    </section>
+
+    <!-- ===== Requirements: POST /requirements ===== -->
+    <section id="requirements" class="panel">
+      <p class="hint">Extract shall/must/should requirements from one section, e.g. section <code>1.2.6.</code> with doc <code>EU</code>.</p>
+      <form id="req-form">
+        <input type="text" id="req-section" placeholder="Section, e.g. Article 10" required>
+        <select id="req-doc">
+          <option value="">all documents</option>
+          <option value="EU">EU</option>
+          <option value="FDA">FDA</option>
+          <option value="NASA">NASA</option>
+        </select>
+        <button type="submit">Extract</button>
+      </form>
+      <div id="req-result"></div>
+    </section>
+
+    <!-- ===== Agent: POST /agent ===== -->
+    <section id="agent" class="panel">
+      <p class="hint">The agent picks a tool (search or extract), checks the retrieved chunks and re-queries up to 3 times.</p>
+      <form id="agent-form">
+        <input type="text" id="agent-question" placeholder="Extract the requirements about power supply failure of machinery" required minlength="3">
+        <button type="submit">Run agent</button>
+      </form>
+      <div id="agent-result"></div>
+    </section>
+  </main>
+
+  <script>
+    // ---------- small helpers ----------
+
+    // Text from the LLM or the PDFs goes into the page. Escaping it first means a chunk containing
+    // "<script>" is shown as text instead of being run as code (prevents XSS).
+    function escapeHtml(text) {
+      return String(text)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    // Turns "[1]" in the answer into a link to source card #1.
+    function linkCitations(answerText, prefix) {
+      return escapeHtml(answerText).replace(/\[(\d+)\]/g, `<a href="#${prefix}-src-$1">[$1]</a>`);
+    }
+
+    function showError(target, message) {
+      target.innerHTML = `<div class="error">${escapeHtml(message)}</div>`;
+    }
+
+    // Disables the button while a request runs (llama3.2 can take several seconds),
+    // so the user cannot send the same question twice.
+    function setBusy(form, busy) {
+      form.querySelector("button[type=submit]").disabled = busy;
+    }
+
+    // ---------- the one function that talks to the API ----------
+
+    // Sends `body` as JSON to `url` (POST) and returns the parsed JSON response.
+    // On an error status (422, 404, 503, ...) it throws an Error with the API's "detail" message,
+    // so every caller handles failures the same way: in its catch block.
+    async function postJson(url, body) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        // Not JSON at all, e.g. a proxy error page or the server crashed mid-response.
+        throw new Error(`Server error (${response.status})`);
+      }
+
+      if (!response.ok) {
+        // FastAPI: "detail" is a string for 404/503 (our HTTPException / handler),
+        // but a list of {loc, msg, ...} objects for 422 validation errors.
+        const message = typeof data.detail === "string"
+          ? data.detail
+          : data.detail.map(err => err.msg).join("; ");
+        throw new Error(message);
+      }
+      return data;
+    }
+
+    // ---------- rendering ----------
+
+    function renderSources(sources, prefix) {
+      if (sources.length === 0) return "";
+      let html = "<h3>Sources</h3>";
+      sources.forEach((s, i) => {
+        html += `
+          <div class="source" id="${prefix}-src-${i + 1}">
+            <div class="meta"><b>[${i + 1}] ${escapeHtml(s.doc)}</b> · ${escapeHtml(s.section)} · page ${s.page}</div>
+            <div class="text">${escapeHtml(s.text)}</div>
+          </div>`;
+      });
+      return html;
+    }
+
+    function renderRequirements(requirements) {
+      if (requirements.length === 0) return "<p>No requirements found in this section.</p>";
+      let html = "<table><tr><th>ID</th><th>Requirement</th><th>Type</th><th>Strength</th><th>Source</th></tr>";
+      for (const r of requirements) {
+        html += `
+          <tr>
+            <td>${escapeHtml(r.id)}</td>
+            <td>${escapeHtml(r.text)}</td>
+            <td><span class="tag">${escapeHtml(r.type)}</span></td>
+            <td>${escapeHtml(r.strength)}</td>
+            <td>${escapeHtml(r.source.doc)}, ${escapeHtml(r.source.section)}, p. ${r.source.page}</td>
+          </tr>`;
+      }
+      return html + "</table>";
+    }
+
+    function renderTrace(trace) {
+      return "<h3>Agent trace</h3><ol class=\"trace\">" +
+        trace.map(step => `<li>${escapeHtml(step)}</li>`).join("") +
+        "</ol>";
+    }
+
+    // ---------- Ask tab ----------
+
+    document.getElementById("ask-form").addEventListener("submit", async (event) => {
+      event.preventDefault();                      // a form submit would otherwise reload the page
+      const form = event.target;
+      const result = document.getElementById("ask-result");
+
+      result.innerHTML = '<p class="loading">Searching and generating an answer…</p>';
+      setBusy(form, true);
+      try {
+        const data = await postJson("/ask", {
+          question: document.getElementById("ask-question").value,
+          mode: document.getElementById("ask-mode").value,
+          k: Number(document.getElementById("ask-k").value),   // inputs give strings; the API wants an int
+        });
+        result.innerHTML =
+          `<div class="answer">${linkCitations(data.answer, "ask")}</div>` +
+          renderSources(data.sources, "ask");
+      } catch (error) {
+        showError(result, error.message);
+      } finally {
+        setBusy(form, false);
+      }
+    });
+
+    // ---------- Requirements tab ----------
+
+    document.getElementById("req-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      const result = document.getElementById("req-result");
+      const doc = document.getElementById("req-doc").value;
+
+      result.innerHTML = '<p class="loading">Extracting requirements…</p>';
+      setBusy(form, true);
+      try {
+        const data = await postJson("/requirements", {
+          section: document.getElementById("req-section").value,
+          doc: doc === "" ? null : doc,          // empty choice = no document filter
+        });
+        result.innerHTML = renderRequirements(data.requirements);
+      } catch (error) {
+        showError(result, error.message);
+      } finally {
+        setBusy(form, false);
+      }
+    });
+
+    // ---------- Agent tab ----------
+
+    document.getElementById("agent-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      const result = document.getElementById("agent-result");
+
+      result.innerHTML = '<p class="loading">Agent is working (this can take a while)…</p>';
+      setBusy(form, true);
+      try {
+        const data = await postJson("/agent", {
+          question: document.getElementById("agent-question").value,
+        });
+        let html = `<p>Tool used: <span class="tag">${escapeHtml(data.tool)}</span></p>`;
+        html += `<div class="answer">${linkCitations(data.answer, "agent")}</div>`;
+        if (data.requirements.length > 0) html += renderRequirements(data.requirements);
+        html += renderSources(data.sources, "agent");
+        html += renderTrace(data.trace);
+        result.innerHTML = html;
+      } catch (error) {
+        showError(result, error.message);
+      } finally {
+        setBusy(form, false);
+      }
+    });
+
+    // ---------- tabs ----------
+
+    document.querySelectorAll("nav button").forEach(button => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("nav button, .panel").forEach(el => el.classList.remove("active"));
+        button.classList.add("active");
+        document.getElementById(button.dataset.tab).classList.add("active");
+      });
+    });
+
+    // ---------- health indicator: GET /health ----------
+
+    fetch("/health")
+      .then(response => response.ok ? response.json() : Promise.reject())
+      .then(data => { document.getElementById("health").textContent = `● online · ${data.chunks} chunks`; })
+      .catch(() => { document.getElementById("health").textContent = "● database unavailable"; });
+  </script>
+</body>
+</html>

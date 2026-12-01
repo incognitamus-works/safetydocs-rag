@@ -34,3 +34,11 @@ def test_ollama_down_returns_503(monkeypatch):
     response = client.post("/agent", json={"question": "valid question"})
     assert response.status_code == 503
     assert "unavailable" in response.json()["detail"]
+
+
+def test_web_ui_is_served_at_root():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "SafetyDocs RAG" in response.text
+    # API routes still win over the static mount registered after them
+    assert client.get("/docs").status_code == 200

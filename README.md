@@ -54,7 +54,8 @@ route ─► retrieve ─► grade ──relevant──► answer | extract ─�
 | `extract.py` | requirements extraction (regex finds verbatim shall/must/should, LLM classifies) |
 | `agent.py` | LangGraph agent: route → retrieve → self-check → re-query (max 3) → answer/extract/not found |
 | `evaluate.py` + `eval_set.json` | 19 question → expected source pairs; recall@k and MRR per search mode |
-| `app.py` | FastAPI: `/health`, `/search`, `/ask`, `/requirements`, `/agent` |
+| `app.py` | FastAPI: `/health`, `/search`, `/ask`, `/requirements`, `/agent`; serves the UI at `/` |
+| `static/index.html` | web UI: plain HTML + vanilla JS, a thin client over the API (no build step) |
 | `tests/` | pytest unit tests (no database or LLM needed: external calls are mocked) |
 | `rag_v1.py` | the first, framework-free RAG over toy data (learning step) |
 
@@ -70,7 +71,8 @@ docker compose up -d --build                       # Postgres + API
 docker compose run --rm api python ingest.py       # load the PDFs from data/
 ```
 
-Open http://localhost:8000/docs (Swagger UI).
+Open http://localhost:8000 for the web UI (Ask / Requirements / Agent tabs), or
+http://localhost:8000/docs for the Swagger UI.
 
 Without Docker for the API (local development):
 
@@ -100,7 +102,7 @@ Command line: `python ask.py "..."`, `python extract.py "Article 10"`, `python a
 ## Tests and evaluation
 
 ```bash
-pytest                 # 31 unit tests, ~1 s, no services needed
+pytest                 # 32 unit tests, ~1 s, no services needed
 python evaluate.py     # needs the database and Ollama
 ```
 

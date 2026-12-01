@@ -9,6 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY *.py schema.sql eval_set.json ./
+COPY static/ ./static/
 
 EXPOSE 8000
 

@@ -1,5 +1,6 @@
 # Start everything:     docker compose up -d --build
 # Load the documents:   docker compose run --rm api python ingest.py
+# Web UI:               http://localhost:8000
 # API docs:             http://localhost:8000/docs
 #
 # Ollama runs on the host (it uses the GPU directly, which is simpler than GPU passthrough

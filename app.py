@@ -4,12 +4,14 @@ HTTP API for the RAG system.
 Run:   uvicorn app:app --reload
 Docs:  http://localhost:8000/docs   (Swagger UI, generated automatically from the models below)
 """
+from pathlib import Path
 from typing import Literal
 
 import psycopg
 import requests
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from agent import run_agent
@@ -133,3 +135,10 @@ def requirements_endpoint(request: RequirementsRequest):
 def agent_endpoint(request: AgentRequest):
     """Agentic RAG: the LLM picks a tool, checks the retrieved chunks and re-queries (max 3 attempts)."""
     return run_agent(request.question)
+
+
+# ---------- web UI ----------
+# Serves static/index.html at "/". Mounted LAST: FastAPI checks routes in order, so /ask, /docs, ...
+# above still win, and anything else falls through to the static files.
+# html=True means "/" returns index.html. Same origin as the API, so the page needs no CORS setup.
+app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="ui")
