@@ -1,6 +1,7 @@
 import requests
 
 import agent
+import ask
 from conftest import make_chunk
 
 
@@ -33,7 +34,7 @@ def setup_fakes(monkeypatch, fake_connect, relevant_by_attempt):
     monkeypatch.setattr(agent.psycopg, "connect", fake_connect)
     monkeypatch.setattr(agent, "search", fake_search)
     monkeypatch.setattr(agent, "generate_json", fake_llm(relevant_by_attempt))
-    monkeypatch.setattr(agent, "generate", lambda prompt: "The answer [1].")
+    monkeypatch.setattr(ask, "generate", lambda prompt: "The answer [1].")   # used by generate_cited
     return queries
 
 
@@ -65,3 +66,11 @@ def test_route_and_grade_survive_ollama_errors(monkeypatch):
     chunks = [make_chunk(1), make_chunk(2)]
     graded = agent.grade({"question": "q", "query": "q", "chunks": chunks, "trace": []})
     assert graded["relevant"] == chunks               # fail open: keep all chunks
+
+
+def test_agent_rejects_answer_without_citations(monkeypatch, fake_connect):
+    setup_fakes(monkeypatch, fake_connect, [[0]])
+    monkeypatch.setattr(ask, "generate", lambda prompt: "An answer with no citations.")
+    result = agent.run_agent("question")
+    assert result["answer"] == ask.UNCITED
+    assert result["trace"][-1] == "answer: rejected, no valid citations after retry"

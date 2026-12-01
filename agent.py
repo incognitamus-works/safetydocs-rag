@@ -32,10 +32,10 @@ import psycopg
 import requests
 from langgraph.graph import END, StateGraph
 
-from ask import NOT_FOUND, build_prompt
+from ask import NOT_FOUND, UNCITED, generate_cited
 from extract import extract_requirements
 from ingest import DATABASE_URL
-from llm import generate, generate_json
+from llm import generate_json
 from search import search
 
 MAX_ATTEMPTS = 3   # retrieval attempts before giving up
@@ -130,8 +130,15 @@ def grade(state: AgentState) -> dict:
 
 
 def answer(state: AgentState) -> dict:
-    text = generate(build_prompt(state["question"], state["relevant"]))
-    return {"answer": text, "trace": state["trace"] + ["answer: generated with citations"]}
+    """Same citation check as /ask: an answer without valid [n] citations is retried once, then rejected."""
+    text = generate_cited(state["question"], state["relevant"])
+    if text == UNCITED:
+        step = "answer: rejected, no valid citations after retry"
+    elif text == NOT_FOUND:
+        step = "answer: model found no answer in the kept chunks"
+    else:
+        step = "answer: generated with citations"
+    return {"answer": text, "trace": state["trace"] + [step]}
 
 
 def extract(state: AgentState) -> dict:

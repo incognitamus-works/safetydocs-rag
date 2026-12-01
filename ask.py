@@ -3,6 +3,7 @@ The online half of RAG: retrieve chunks, build a grounded prompt, generate an an
 
 Run:  python ask.py "Who is responsible for validating off-the-shelf software?"
 """
+import re
 import sys
 
 import psycopg
@@ -12,6 +13,15 @@ from llm import generate
 from search import search
 
 NOT_FOUND = "Not found in the documents."
+UNCITED = ("The model's answer did not cite the sources, so it was rejected. "
+           "The retrieved sources are listed below.")
+
+CITATION = re.compile(r"\[(\d+)\]")   # matches [1], [2], ... and captures the number
+CITATION_REMINDER = (
+    "\n\nIMPORTANT: your answer MUST cite the sources above by number, like [1] or [2], "
+    "right after each statement they support. Only use numbers of sources listed above. "
+    f'If the sources do not contain the answer, reply exactly: "{NOT_FOUND}"'
+)
 
 
 def build_prompt(question: str, chunks: list[dict]) -> str:
@@ -30,11 +40,45 @@ def build_prompt(question: str, chunks: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def is_not_found(text: str) -> bool:
+    """The model refused as instructed. Checks the START only: a cited answer may contain
+    the words "not found in the documents" in the middle and must not be mistaken for a refusal."""
+    cleaned = text.strip().strip('"').lower()
+    return cleaned.startswith(NOT_FOUND.lower().rstrip("."))
+
+
+def has_valid_citations(text: str, source_count: int) -> bool:
+    """True if the text cites at least one source, and every cited number exists.
+
+    "[7]" when only 5 sources were given is a made-up citation, which is worse than none:
+    it looks traceable but points nowhere.
+    """
+    numbers = [int(n) for n in CITATION.findall(text)]
+    return len(numbers) > 0 and all(1 <= n <= source_count for n in numbers)
+
+
+def generate_cited(question: str, chunks: list[dict]) -> str:
+    """Generate an answer and reject it unless it cites the sources correctly.
+
+    1. Normal prompt. "Not found" or a correctly cited answer is accepted.
+    2. Otherwise retry ONCE with a stronger instruction. The prompt must change: at temperature 0
+       the same prompt gives the same answer, so a plain retry would be useless.
+    3. Still no valid citations -> reject: return UNCITED instead of an untraceable answer.
+    """
+    prompt = build_prompt(question, chunks)
+    for attempt_prompt in (prompt, prompt + CITATION_REMINDER):
+        text = generate(attempt_prompt)
+        if is_not_found(text):
+            return NOT_FOUND
+        if has_valid_citations(text, len(chunks)):
+            return text
+    return UNCITED
+
+
 def answer(conn, question: str, k: int = 5, mode: str = "hybrid") -> dict:
     """Return {"answer": str, "sources": [chunk, ...]} — the sources are what [1], [2], ... refer to."""
     chunks = search(conn, question, k, mode)
-    text = generate(build_prompt(question, chunks))
-    return {"answer": text, "sources": chunks}
+    return {"answer": generate_cited(question, chunks), "sources": chunks}
 
 
 def main():

@@ -105,7 +105,7 @@ Command line: `python ask.py "..."`, `python extract.py "Article 10"`, `python a
 ## Tests and evaluation
 
 ```bash
-pytest                 # 32 unit tests, ~1 s, no services needed
+pytest                 # 38 unit tests, ~1 s, no services needed
 python evaluate.py     # needs the database and Ollama
 ```
 
@@ -136,6 +136,10 @@ Honest reading of these numbers:
   transactions, backups and SQL joins for free. Good enough to millions of vectors with HNSW.
 - **RRF** merges ranks, not scores, because cosine distance and `ts_rank` are on different scales.
 - **Temperature 0** and "answer only from the sources, else say not found": fewer hallucinations, reproducible.
+- **Citation check**: an answer must cite at least one source, and only numbers that exist (`[7]` with 5
+  sources is rejected). If not, one retry with a stronger instruction (a changed prompt, since temperature 0
+  repeats itself), then the answer is rejected rather than shown without traceable sources. Used by `/ask`
+  and the agent.
 - **Requirements text is copied verbatim** by a rule; the LLM only classifies. In safety work the exact
   wording matters and must be traceable to document/section/page.
 - **Structured output** (`format` = JSON schema in Ollama) + validation + fallbacks, because a 3B model's
